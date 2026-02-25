@@ -1,0 +1,75 @@
+{
+  "name": "parasut-api-client",
+  "version": "2.0.0",
+  "description": "A Node.js/TypeScript client for the Parasut API v4 - Turkish cloud accounting platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "require": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf dist",
+    "prebuild": "npm run clean",
+    "prepublishOnly": "npm run build && npm run test:package",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "test:package": "node test-package.js",
+    "lint": "eslint src/**/*.ts",
+    "lint:fix": "eslint src/**/*.ts --fix"
+  },
+  "keywords": [
+    "parasut",
+    "paraşüt",
+    "api",
+    "client",
+    "typescript",
+    "nodejs",
+    "accounting",
+    "invoice",
+    "turkey",
+    "turkish",
+    "cloud",
+    "finance",
+    "billing",
+    "tax"
+  ],
+  "author": {
+    "name": "Adil Umer",
+    "email": "adil.umer.dev@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adilumer/parasut-api-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/adilumer/parasut-api-client/issues"
+  },
+  "homepage": "https://github.com/adilumer/parasut-api-client#readme",
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.0.8",
+    "jest": "^30.0.3",
+    "rimraf": "^5.0.10",
+    "ts-jest": "^29.4.0",
+    "typescript": "^5.8.3"
+  },
+  "dependencies": {
+    "axios": "^1.10.0"
+  }
+}
