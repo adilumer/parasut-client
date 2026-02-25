@@ -51,12 +51,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/adilumer/parasut-api-client.git"
+    "url": "https://github.com/adilumer/parasut-client.git"
   },
   "bugs": {
-    "url": "https://github.com/adilumer/parasut-api-client/issues"
+    "url": "https://github.com/adilumer/parasut-client/issues"
   },
-  "homepage": "https://github.com/adilumer/parasut-api-client#readme",
+  "homepage": "https://github.com/adilumer/parasut-client#readme",
   "engines": {
     "node": ">=14.0.0"
   },
