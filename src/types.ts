@@ -252,7 +252,7 @@ export interface SalesInvoice {
       data: { id: string; type: 'recurrence_plans' } | null;
     };
     active_e_document?: {
-      data: { id: string; type: 'e_invoices' | 'e_archives' | 'e_smm' } | null;
+      data: { id: string; type: 'e_invoices' | 'e_archives' | 'e_smms' } | null;
     };
   };
 }
@@ -951,12 +951,12 @@ export interface EArchive {
 }
 
 /**
- * Represents e-SMM (e-İrsaliye) documents.
- * https://apidocs.parasut.com/#/e_smm
+ * Represents an e-Makbuz (Serbest Meslek Makbuzu).
+ * https://apidocs.parasut.com/#tag/ESmms
  */
 export interface ESMM {
   id: string;
-  type: 'e_smm';
+  type: 'e_smms';
   attributes: {
     vkn?: string;
     despatch_uuid?: string;
@@ -1493,14 +1493,55 @@ export interface ErrorResponse {
 }
 
 /**
- * Generic filter options for list endpoints.
+ * Query parameters for list endpoints, in JSON:API bracketed-key form.
+ *
+ * Paraşüt expects pagination as `page[number]` / `page[size]` and filters as
+ * `filter[field]=value`. The transport serializes nested objects into bracketed
+ * keys, so passing `{ page: { number: 1, size: 25 } }` produces
+ * `?page[number]=1&page[size]=25` on the wire.
+ *
+ * Most list endpoints cap `page.size` at 25 — see the per-resource swagger
+ * page if you hit a 422 on larger sizes.
+ */
+export interface ListParams {
+  page?: {
+    number?: number;
+    size?: number;
+  };
+  sort?: string;
+  /** Comma-separated relationship names, e.g. `'contact_people,contact_portal'`. */
+  include?: string;
+  filter?: Record<string, string | number | boolean>;
+}
+
+/**
+ * @deprecated Use {@link ListParams} instead. Paraşüt V4 expects bracketed
+ * `page[number]` / `page[size]` keys, not the flat `page` / `per_page` shape
+ * that this interface implies.
  */
 export interface FilterOptions {
   page?: number;
   per_page?: number;
   sort?: string;
   include?: string;
-  filter?: Record<string, any>;
+  filter?: Record<string, unknown>;
+}
+
+/**
+ * Minimal JSON:API resource identifier — `{ id, type }`.
+ */
+export interface JsonApiResourceIdentifier<TType extends string = string> {
+  id: string;
+  type: TType;
+}
+
+/**
+ * Top-level JSON:API request/response document.
+ */
+export interface JsonApiDocument<TData> {
+  data: TData;
+  included?: Array<unknown>;
+  meta?: Record<string, unknown>;
 }
 
 /**
@@ -1510,7 +1551,7 @@ export interface ResourceFormData<T> {
   data: {
     type: string;
     attributes: T;
-    relationships?: Record<string, any>;
+    relationships?: Record<string, unknown>;
   };
 }
 

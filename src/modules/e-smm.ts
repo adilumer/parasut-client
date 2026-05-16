@@ -1,46 +1,51 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ESMM } from '../types';
 
 /**
- * ESmmModule: Handles all /e_smm endpoints.
+ * ESmmModule: e-Makbuz (Serbest Meslek Makbuzu) endpoints.
+ * https://apidocs.parasut.com/#tag/ESmms
+ *
+ * Note: paths use the plural `e_smms` segment per the V4 spec; the PDF route
+ * uses `.pdf` (not `/pdf`) as documented at `showESmmPdf`.
  */
 export class ESmmModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 
   /**
-   * Create an e-smm
-   * POST /v4/{company_id}/e_smm
+   * Create an e-Makbuz.
+   * POST /v4/{company_id}/e_smms
    */
-  public async create(data: any): Promise<ApiResponse<any>> {
-    return this.authorizedRequest({
+  public async create(data: unknown): Promise<ApiResponse<unknown>> {
+    return this.authorizedRequest<ApiResponse<unknown>>({
       method: 'post',
-      url: `/v4/${this.companyId}/e_smm`,
+      url: `/v4/${this.companyId}/e_smms`,
       data,
     });
   }
 
   /**
-   * Get a specific e-smm
-   * GET /v4/{company_id}/e_smm/{id}
+   * Show an e-Makbuz.
+   * GET /v4/{company_id}/e_smms/{id}
    */
-  public async show(id: string, params: Record<string, any> = {}): Promise<ApiResponse<ESMM>> {
-    return this.authorizedRequest({
+  public async show(id: string, params: Record<string, unknown> = {}): Promise<ApiResponse<ESMM>> {
+    return this.authorizedRequest<ApiResponse<ESMM>>({
       method: 'get',
-      url: `/v4/${this.companyId}/e_smm/${id}`,
+      url: `/v4/${this.companyId}/e_smms/${id}`,
       params,
     });
   }
 
   /**
-   * Show PDF for a specific e-smm
-   * GET /v4/{company_id}/e_smm/{id}/pdf
+   * Show e-Makbuz PDF as raw bytes. Returns 204 (no content) until the PDF is
+   * generated — poll until you receive an `ArrayBuffer`.
+   * GET /v4/{company_id}/e_smms/{id}.pdf
    */
-  public async showPdf(id: string, params: Record<string, any> = {}): Promise<any> {
-    return this.authorizedRequest({
+  public async showPdf(id: string, params: Record<string, unknown> = {}): Promise<ArrayBuffer | undefined> {
+    return this.authorizedRequest<ArrayBuffer | undefined>({
       method: 'get',
-      url: `/v4/${this.companyId}/e_smm/${id}/pdf`,
+      url: `/v4/${this.companyId}/e_smms/${id}.pdf`,
       params,
       responseType: 'arraybuffer',
     });
