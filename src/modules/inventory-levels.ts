@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiListResponse, InventoryLevel } from '../types';
 
 /**
- * InventoryLevelsModule: Handles all /inventory_levels endpoints.
+ * InventoryLevelsModule: per-product inventory levels.
+ * https://apidocs.parasut.com/#tag/InventoryLevels
  */
 export class InventoryLevelsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

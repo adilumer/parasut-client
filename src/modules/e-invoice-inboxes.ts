@@ -1,12 +1,14 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, EInvoiceInbox } from '../types';
 
 /**
- * EInvoiceInboxesModule: Handles all /e_invoice_inboxes endpoints.
+ * EInvoiceInboxesModule: /e_invoice_inboxes endpoints. Use this to check
+ * whether a contact is an e-Fatura user before deciding between e-Fatura and
+ * e-Arşiv.
+ * https://apidocs.parasut.com/#tag/EInvoiceInboxes
  */
 export class EInvoiceInboxesModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

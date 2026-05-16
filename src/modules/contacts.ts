@@ -1,12 +1,12 @@
 import { ApiResponse, ApiListResponse, Contact } from '../types';
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 
 /**
- * ContactsModule: Handles all /contacts endpoints.
+ * ContactsModule: /contacts endpoints (customers and suppliers).
+ * https://apidocs.parasut.com/#tag/Contacts
  */
 export class ContactsModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

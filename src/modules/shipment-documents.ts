@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, ShipmentDocument } from '../types';
 
 /**
- * ShipmentDocumentsModule: Handles all /shipment_documents endpoints.
+ * ShipmentDocumentsModule: /shipment_documents endpoints (irsaliye).
+ * https://apidocs.parasut.com/#tag/ShipmentDocuments
  */
 export class ShipmentDocumentsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

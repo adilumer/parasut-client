@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, ItemCategory } from '../types';
 
 /**
- * ItemCategoriesModule: Handles all /item_categories endpoints.
+ * ItemCategoriesModule: /item_categories endpoints (product/contact taxonomy).
+ * https://apidocs.parasut.com/#tag/ItemCategories
  */
 export class ItemCategoriesModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

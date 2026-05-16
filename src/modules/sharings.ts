@@ -1,23 +1,26 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, Sharing } from '../types';
 
 /**
- * SharingsModule: Handles all /sharings endpoints.
+ * SharingsModule: /sharings endpoints. Send a document to a contact by email
+ * or as a public link.
+ * https://apidocs.parasut.com/#tag/Sharings
  */
 export class SharingsModule extends BaseModule {
-  constructor(options: any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 
   /**
-   * Create a sharing (send document via email/link)
+   * Create a sharing.
    * POST /v4/{company_id}/sharings
    */
-  public async create(data: any): Promise<ApiResponse<Sharing>> {
-    return this.authorizedRequest({
+  public async create(data: unknown): Promise<ApiResponse<Sharing>> {
+    return this.authorizedRequest<ApiResponse<Sharing>>({
       method: 'post',
       url: `/v4/${this.companyId}/sharings`,
       data,
     });
   }
 }
+

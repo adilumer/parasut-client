@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Warehouse } from '../types';
 
 /**
- * WarehousesModule: Handles all /warehouses endpoints.
+ * WarehousesModule: /warehouses endpoints.
+ * https://apidocs.parasut.com/#tag/Warehouses
  */
 export class WarehousesModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

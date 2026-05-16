@@ -1,11 +1,14 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, TrackableJob } from '../types';
 
 /**
- * TrackableJobsModule: Handles all /trackable_jobs endpoints.
+ * TrackableJobsModule: /trackable_jobs endpoints — used to poll the status of
+ * asynchronous operations such as e-Fatura/e-Arşiv/e-Makbuz creation. The
+ * returned `id` is valid for 15 minutes after creation.
+ * https://apidocs.parasut.com/#tag/TrackableJobs
  */
 export class TrackableJobsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

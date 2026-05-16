@@ -1,12 +1,12 @@
 import { ApiResponse, ApiListResponse, SalesInvoice } from '../types';
-import { BaseModule } from "./base-module";
+import { BaseModule, BaseModuleOptions } from './base-module';
 
 /**
- * SalesInvoiceModule: Handles all /sales_invoices endpoints for a company.
+ * SalesInvoiceModule: /sales_invoices endpoints.
+ * https://apidocs.parasut.com/#tag/SalesInvoices
  */
 export class SalesInvoiceModule extends BaseModule {
-  
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

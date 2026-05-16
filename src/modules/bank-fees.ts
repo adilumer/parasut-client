@@ -1,12 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, BankFee } from '../types';
 
 /**
- * BankFeesModule: Handles all /bank_fees endpoints.
+ * BankFeesModule: /bank_fees endpoints.
+ * https://apidocs.parasut.com/#tag/BankFees
  */
 export class BankFeesModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

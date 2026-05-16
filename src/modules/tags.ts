@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Tag } from '../types';
 
 /**
- * TagsModule: Handles all /tags endpoints.
+ * TagsModule: /tags endpoints.
+ * https://apidocs.parasut.com/#tag/Tags
  */
 export class TagsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

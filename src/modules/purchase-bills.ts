@@ -1,12 +1,12 @@
 import { ApiResponse, ApiListResponse, PurchaseBill } from '../types';
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 
 /**
- * PurchaseBillsModule: Handles all /purchase_bills endpoints.
+ * PurchaseBillsModule: /purchase_bills endpoints.
+ * https://apidocs.parasut.com/#tag/PurchaseBills
  */
 export class PurchaseBillsModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

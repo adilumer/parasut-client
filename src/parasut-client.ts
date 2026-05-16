@@ -1,4 +1,4 @@
-import { BaseModule } from './modules/base-module';
+import { BaseModule, BaseModuleOptions } from './modules/base-module';
 import { SalesOfferModule } from './modules/sales-offer';
 import { SalesInvoiceModule } from './modules/sales-invoice';
 import { CompaniesModule } from './modules/companies';
@@ -26,20 +26,13 @@ import { InventoryLevelsModule } from './modules/inventory-levels';
 import { TrackableJobsModule } from './modules/trackable-jobs';
 import { WebhooksModule } from './modules/webhooks';
 import { SharingsModule } from './modules/sharings';
-import { Company } from './types';
+import type { Company } from './types';
 
-function uninitializedProxy<T extends object>(name: string): T {
-  return new Proxy({} as T, {
-    get(_, prop) {
-      if (prop === 'then') return undefined;
-      throw new Error(
-        `Cannot access ${name}.${String(prop)} before calling client.initialize(). ` +
-        `Call "await client.initialize()" first.`
-      );
-    },
-  });
-}
-
+/**
+ * Public configuration accepted by `new ParasutClient(...)`. `xid`, `baseUrl`,
+ * and `callbackUrl` are optional at call time but always populated on the
+ * resolved options object you can read back via `client.options`.
+ */
 export interface ParasutClientOptions {
   xid?: string | number;
   callbackUrl?: string;
@@ -52,20 +45,49 @@ export interface ParasutClientOptions {
   onTokenReceived?: (token: string, expiresAt: number, xid: string | number) => void;
 }
 
+type ResolvedOptions = ParasutClientOptions & {
+  xid: string | number;
+  baseUrl: string;
+  callbackUrl: string;
+};
+
+const DEFAULT_BASE_URL = 'https://api.parasut.com';
+const DEFAULT_CALLBACK_URL = 'urn:ietf:wg:oauth:2.0:oob';
+
 /**
- * Parasut API Client
- * Implements all endpoints from https://apidocs.parasut.com/#
+ * Returns a proxy that throws on every property access. Used to give every
+ * module slot a value before `initialize()` so consumers get a clear error
+ * instead of `Cannot read property 'list' of undefined`.
+ */
+function uninitializedProxy<T extends object>(name: string): T {
+  return new Proxy({} as T, {
+    get(_, prop) {
+      // Allow `await` on the proxy to no-op instead of triggering the throw.
+      if (prop === 'then') return undefined;
+      throw new Error(
+        `Cannot access ${name}.${String(prop)} before calling client.initialize(). ` +
+        `Call "await client.initialize()" first.`,
+      );
+    },
+  });
+}
+
+/**
+ * Top-level client for the Paraşüt V4 API.
  *
- * Usage:
- *   const client = new ParasutClient({ ... });
- *   await client.initialize();
+ * Construct, then `await initialize()`. `initialize()` authenticates, fetches
+ * the user profile, lists accessible companies, and wires every resource
+ * module against the resolved company id.
+ *
+ * Endpoints follow `docs/swagger.json` (mirror of
+ * https://apidocs.parasut.com/). Methods correspond to documented operations;
+ * a few thin convenience helpers are noted in their JSDoc.
  */
 export class ParasutClient {
-  public userInfo: any = {};
-  public companyList: Array<Company> = [];
+  public userInfo: Record<string, unknown> = {};
+  public companyList: Company[] = [];
 
-  private _options: ParasutClientOptions & { xid: string | number; baseUrl: string; callbackUrl: string };
-  private _initialized = false;
+  private readonly _options: ResolvedOptions;
 
   public salesOffer: SalesOfferModule = uninitializedProxy<SalesOfferModule>('salesOffer');
   public salesInvoice: SalesInvoiceModule = uninitializedProxy<SalesInvoiceModule>('salesInvoice');
@@ -97,58 +119,91 @@ export class ParasutClient {
 
   constructor(options: ParasutClientOptions) {
     this._options = {
-      callbackUrl: options.callbackUrl || 'urn:ietf:wg:oauth:2.0:oob',
-      baseUrl: options.baseUrl || 'https://api.parasut.com',
-      xid: options.xid ?? `parasut-client-${Math.floor(Math.random() * 1e6)}`,
       ...options,
+      callbackUrl: options.callbackUrl ?? DEFAULT_CALLBACK_URL,
+      baseUrl: options.baseUrl ?? DEFAULT_BASE_URL,
+      xid: options.xid ?? `parasut-client-${Math.floor(Math.random() * 1e6)}`,
     };
   }
 
-  public get options(): ParasutClientOptions { return this._options; }
+  public get options(): ParasutClientOptions {
+    return this._options;
+  }
 
+  /**
+   * Inject a previously cached access token. Useful when sharing a token
+   * across processes through Redis or a queue worker. The xid must already
+   * be known to a `BaseModule` instance in this process.
+   */
   public updateToken(token: string, expiresAt: number, xid: string | number): void {
     BaseModule.updateToken(token, expiresAt, xid);
   }
 
+  /**
+   * Authenticate, fetch user info and the user's companies, then wire every
+   * resource module. If `companyId` was not provided to the constructor, the
+   * first company in the list is selected.
+   */
   async initialize(): Promise<void> {
     const opts = this._options;
 
-    this.apiHome = new ApiHomeModule(opts);
-    this.companies = new CompaniesModule(opts);
+    this.apiHome = new ApiHomeModule(this.moduleOptions(opts.companyId ?? ''));
+    this.companies = new CompaniesModule(this.moduleOptions(opts.companyId ?? ''));
 
-    this.userInfo = { ...((await this.apiHome.get()).data || {}) };
-    this.companyList = [...((await this.companies.list()).data || [])];
+    const me = await this.apiHome.get();
+    this.userInfo = (me.data ?? {}) as Record<string, unknown>;
+
+    const companies = await this.companies.list();
+    this.companyList = companies.data ?? [];
 
     if (!opts.companyId) {
-      (opts as any).companyId = this.companyList[0]?.id;
+      const firstId = this.companyList[0]?.id;
+      if (!firstId) {
+        throw new Error('No companies accessible to this user; cannot auto-select a company.');
+      }
+      opts.companyId = firstId;
     }
 
-    this.salesOffer = new SalesOfferModule(opts);
-    this.salesInvoice = new SalesInvoiceModule(opts);
-    this.contacts = new ContactsModule(opts);
-    this.purchaseBills = new PurchaseBillsModule(opts);
-    this.bankFees = new BankFeesModule(opts);
-    this.salaries = new SalariesModule(opts);
-    this.taxes = new TaxesModule(opts);
-    this.employees = new EmployeesModule(opts);
-    this.eInvoiceInboxes = new EInvoiceInboxesModule(opts);
-    this.eArchive = new EArchiveModule(opts);
-    this.eInvoice = new EInvoiceModule(opts);
-    this.eSmm = new ESmmModule(opts);
-    this.accounts = new AccountsModule(opts);
-    this.products = new ProductsModule(opts);
-    this.itemCategories = new ItemCategoriesModule(opts);
-    this.tags = new TagsModule(opts);
-    this.warehouses = new WarehousesModule(opts);
-    this.transactions = new TransactionsModule(opts);
-    this.shipmentDocuments = new ShipmentDocumentsModule(opts);
-    this.stockMovements = new StockMovementsModule(opts);
-    this.stockUpdates = new StockUpdatesModule(opts);
-    this.inventoryLevels = new InventoryLevelsModule(opts);
-    this.trackableJobs = new TrackableJobsModule(opts);
-    this.webhooks = new WebhooksModule(opts);
-    this.sharings = new SharingsModule(opts);
+    const moduleOpts = this.moduleOptions(opts.companyId);
 
-    this._initialized = true;
+    this.salesOffer = new SalesOfferModule(moduleOpts);
+    this.salesInvoice = new SalesInvoiceModule(moduleOpts);
+    this.contacts = new ContactsModule(moduleOpts);
+    this.purchaseBills = new PurchaseBillsModule(moduleOpts);
+    this.bankFees = new BankFeesModule(moduleOpts);
+    this.salaries = new SalariesModule(moduleOpts);
+    this.taxes = new TaxesModule(moduleOpts);
+    this.employees = new EmployeesModule(moduleOpts);
+    this.eInvoiceInboxes = new EInvoiceInboxesModule(moduleOpts);
+    this.eArchive = new EArchiveModule(moduleOpts);
+    this.eInvoice = new EInvoiceModule(moduleOpts);
+    this.eSmm = new ESmmModule(moduleOpts);
+    this.accounts = new AccountsModule(moduleOpts);
+    this.products = new ProductsModule(moduleOpts);
+    this.itemCategories = new ItemCategoriesModule(moduleOpts);
+    this.tags = new TagsModule(moduleOpts);
+    this.warehouses = new WarehousesModule(moduleOpts);
+    this.transactions = new TransactionsModule(moduleOpts);
+    this.shipmentDocuments = new ShipmentDocumentsModule(moduleOpts);
+    this.stockMovements = new StockMovementsModule(moduleOpts);
+    this.stockUpdates = new StockUpdatesModule(moduleOpts);
+    this.inventoryLevels = new InventoryLevelsModule(moduleOpts);
+    this.trackableJobs = new TrackableJobsModule(moduleOpts);
+    this.webhooks = new WebhooksModule(moduleOpts);
+    this.sharings = new SharingsModule(moduleOpts);
+  }
+
+  private moduleOptions(companyId: string): BaseModuleOptions {
+    const o = this._options;
+    return {
+      xid: o.xid,
+      baseUrl: o.baseUrl,
+      companyId,
+      clientId: o.clientId,
+      clientSecret: o.clientSecret,
+      username: o.username,
+      password: o.password,
+      onTokenReceived: o.onTokenReceived,
+    };
   }
 }

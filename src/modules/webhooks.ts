@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Webhook } from '../types';
 
 /**
- * WebhooksModule: Handles all /webhooks endpoints.
+ * WebhooksModule: /webhooks endpoints.
+ * https://apidocs.parasut.com/#tag/Webhooks
  */
 export class WebhooksModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

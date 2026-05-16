@@ -1,12 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Tax } from '../types';
 
 /**
- * TaxesModule: Handles all /taxes endpoints.
+ * TaxesModule: /taxes endpoints.
+ * https://apidocs.parasut.com/#tag/Taxes
  */
 export class TaxesModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

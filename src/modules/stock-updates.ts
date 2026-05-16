@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, StockUpdate } from '../types';
 
 /**
- * StockUpdatesModule: Handles all /stock_updates endpoints.
+ * StockUpdatesModule: /stock_updates endpoints.
+ * https://apidocs.parasut.com/#tag/StockUpdates
  */
 export class StockUpdatesModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

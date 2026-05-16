@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, Transaction } from '../types';
 
 /**
- * TransactionsModule: Handles all /transactions endpoints.
+ * TransactionsModule: /transactions endpoints.
+ * https://apidocs.parasut.com/#tag/Transactions
  */
 export class TransactionsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

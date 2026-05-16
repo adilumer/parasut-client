@@ -1,11 +1,12 @@
 import { ApiResponse, ApiListResponse, Account, Transaction } from '../types';
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 
 /**
- * AccountsModule: Handles all /accounts endpoints.
+ * AccountsModule: /accounts endpoints (cash and bank accounts).
+ * https://apidocs.parasut.com/#tag/Accounts
  */
 export class AccountsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

@@ -1,11 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Product } from '../types';
 
 /**
- * ProductsModule: Handles all /products endpoints.
+ * ProductsModule: /products endpoints.
+ * https://apidocs.parasut.com/#tag/Products
  */
 export class ProductsModule extends BaseModule {
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

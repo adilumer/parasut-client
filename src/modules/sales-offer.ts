@@ -1,12 +1,12 @@
 import { ApiResponse, ApiListResponse, SalesOffer } from '../types';
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 
 /**
- * SalesOfferModule: Handles all /sales_offers endpoints for a company.
+ * SalesOfferModule: /sales_offers endpoints.
+ * https://apidocs.parasut.com/#tag/SalesOffers
  */
 export class SalesOfferModule extends BaseModule {
-  
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

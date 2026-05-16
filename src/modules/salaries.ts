@@ -1,12 +1,12 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Salary } from '../types';
 
 /**
- * SalariesModule: Handles all /salaries endpoints.
+ * SalariesModule: /salaries endpoints.
+ * https://apidocs.parasut.com/#tag/Salaries
  */
 export class SalariesModule extends BaseModule {
-
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 

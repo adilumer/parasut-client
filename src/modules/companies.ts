@@ -1,12 +1,14 @@
-import { BaseModule } from "./base-module";
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse, ApiListResponse, Company } from '../types';
 
 /**
- * CompaniesModule: Handles all /companies endpoints.
+ * CompaniesModule: /companies endpoints. `list()` returns every company the
+ * authenticated user can access; `get()` and `update()` operate on the
+ * `companyId` configured for this client instance.
+ * https://apidocs.parasut.com/#tag/Companies
  */
 export class CompaniesModule extends BaseModule {
-  
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 
