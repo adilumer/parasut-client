@@ -1,7 +1,7 @@
 {
   "name": "parasut-api-client",
-  "version": "2.0.0",
-  "description": "A Node.js/TypeScript client for the Parasut API v4 - Turkish cloud accounting platform",
+  "version": "2.1.0",
+  "description": "TypeScript client for the Paraşüt V4 API — OAuth2, JSON:API, native fetch, zero runtime dependencies",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -14,6 +14,8 @@
   "files": [
     "dist/**/*",
     "README.md",
+    "CHANGELOG.md",
+    "docs/use-cases.md",
     "LICENSE"
   ],
   "scripts": {
@@ -58,7 +60,7 @@
   },
   "homepage": "https://github.com/adilumer/parasut-client#readme",
   "engines": {
-    "node": ">=14.0.0"
+    "node": ">=18.0.0"
   },
   "type": "commonjs",
   "devDependencies": {
@@ -69,7 +71,5 @@
     "ts-jest": "^29.4.0",
     "typescript": "^5.8.3"
   },
-  "dependencies": {
-    "axios": "^1.10.0"
-  }
+  "dependencies": {}
 }
