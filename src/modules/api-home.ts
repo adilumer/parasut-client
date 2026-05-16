@@ -1,34 +1,23 @@
-import { BaseModule } from './base-module';
+import { BaseModule, BaseModuleOptions } from './base-module';
 import type { ApiResponse } from '../types';
 
 /**
- * SalesOfferModule: Handles all /sales_offers endpoints for a company.
+ * ApiHomeModule: the API entry point.
+ * https://apidocs.parasut.com/#operation/showMe
  */
 export class ApiHomeModule extends BaseModule {
-  
-  constructor(options:any) {
+  constructor(options: BaseModuleOptions) {
     super(options);
   }
 
   /**
-   * Fetches the API HOME endpoint, which provides API entry point and available resources.
-   * https://apidocs.parasut.com/#/introduction
-   * @returns The API home response (entry point and links to resources)
-   * @throws Error if the request fails or authentication is invalid
+   * Fetch the authenticated user's profile and links to top-level resources.
+   * GET /v4/me
    */
-  public async get(): Promise<ApiResponse<any>> {
-    const token = await this.getAccessToken();
-    try {
-      const response = await this.axios.get('/v4/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      return response.data as ApiResponse<any>;
-    } catch (error: any) {
-      if (error.response) {
-        throw new Error(`API HOME request failed: ${error.response.status} ${error.response.statusText}`);
-      }
-      throw new Error(`API HOME request error: ${error.message}`);
-    }
+  public async get(): Promise<ApiResponse<unknown>> {
+    return this.authorizedRequest<ApiResponse<unknown>>({
+      method: 'get',
+      url: '/v4/me',
+    });
   }
-
-} 
+}

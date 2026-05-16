@@ -1,7 +1,41 @@
-import axios from 'axios';
 import { ParasutApiError } from '../types';
 
-type AxiosInstance = ReturnType<typeof axios.create>;
+/**
+ * HTTP verbs supported by the transport.
+ */
+export type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete';
+
+/**
+ * Constructor options shared by every resource module.
+ *
+ * `xid` keys credential and rate-limit state in static caches so that all modules
+ * created from the same `ParasutClient` share one OAuth session and one limiter.
+ */
+export interface BaseModuleOptions {
+  xid: string | number;
+  baseUrl?: string;
+  companyId: string;
+  clientId: string;
+  clientSecret: string;
+  username: string;
+  password: string;
+  onTokenReceived?: (token: string, expiresAt: number, xid: string | number) => void;
+}
+
+/**
+ * Per-request configuration accepted by `authorizedRequest`.
+ *
+ * `params` is serialized in JSON:API style — nested objects become bracketed keys,
+ * e.g. `{ page: { number: 1, size: 25 } }` -> `page[number]=1&page[size]=25`.
+ */
+export interface AuthorizedRequestConfig<TBody = unknown> {
+  method: HttpMethod;
+  url: string;
+  data?: TBody;
+  params?: Record<string, unknown>;
+  headers?: Record<string, string>;
+  responseType?: 'json' | 'arraybuffer';
+}
 
 interface CredentialEntry {
   accessToken?: string;
@@ -15,8 +49,24 @@ interface CredentialEntry {
   baseUrl: string;
 }
 
+interface OAuthTokenResponse {
+  access_token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  token_type?: string;
+}
+
+const DEFAULT_BASE_URL = 'https://api.parasut.com';
+const TOKEN_EXPIRY_SKEW_MS = 60_000;
+const RATE_LIMIT_REQUESTS = 10;
+const RATE_LIMIT_WINDOW_MS = 10_000;
+const JSON_API_MEDIA_TYPE = 'application/vnd.api+json';
+
 /**
- * Sliding window rate limiter: max `limit` requests per `windowMs`.
+ * Sliding-window rate limiter — at most `limit` requests per `windowMs`.
+ *
+ * Mirrors Paraşüt's documented quota of 10 requests / 10 seconds. Awaiters block
+ * until the oldest in-window timestamp ages out; ordering is FIFO by call site.
  */
 class RateLimiter {
   private timestamps: number[] = [];
@@ -43,30 +93,32 @@ class RateLimiter {
   }
 }
 
+/**
+ * Base class for every resource module. Handles OAuth, rate limiting, and
+ * native-fetch transport so individual modules can stay one method per endpoint.
+ */
 export class BaseModule {
-  private static credStore: Record<string, CredentialEntry> = {};
+  private static readonly credStore: Record<string, CredentialEntry> = {};
+  private static readonly rateLimiters: Record<string, RateLimiter> = {};
 
-  /** 10 requests per 10 seconds, shared across all modules of the same client instance */
-  private static rateLimiters: Record<string, RateLimiter> = {};
+  private readonly xid: string | number;
+  private readonly xidKey: string;
+  private readonly baseUrl: string;
 
-  private xid: number | string;
-  private baseUrl: string;
-
-  protected axios: AxiosInstance;
-  protected companyId: string;
+  protected readonly companyId: string;
 
   public onTokenReceived: ((token: string, expiresAt: number, xid: string | number) => void) | null = null;
 
-  constructor(options: any) {
-    this.onTokenReceived = options.onTokenReceived || null;
+  constructor(options: BaseModuleOptions) {
+    this.onTokenReceived = options.onTokenReceived ?? null;
     this.xid = options.xid;
+    this.xidKey = String(options.xid);
     this.companyId = options.companyId;
-    this.baseUrl = options.baseUrl || 'https://api.parasut.com';
-    this.axios = axios.create({ baseURL: this.baseUrl });
+    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
 
-    if (this.xid != null) {
-      if (!BaseModule.credStore[this.xid]) {
-        BaseModule.credStore[this.xid] = {
+    if (options.xid != null) {
+      if (!BaseModule.credStore[this.xidKey]) {
+        BaseModule.credStore[this.xidKey] = {
           accessToken: undefined,
           refreshToken: undefined,
           tokenExpiresAt: 0,
@@ -79,37 +131,43 @@ export class BaseModule {
         };
       }
 
-      if (!BaseModule.rateLimiters[this.xid]) {
-        BaseModule.rateLimiters[this.xid] = new RateLimiter(10, 10_000);
+      if (!BaseModule.rateLimiters[this.xidKey]) {
+        BaseModule.rateLimiters[this.xidKey] = new RateLimiter(RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW_MS);
       }
     }
   }
 
+  /**
+   * Inject a token obtained out-of-band (e.g. from a Redis cache shared across
+   * processes). The xid must already be known to a module instance — call this
+   * from a process that has constructed at least one module with the same xid.
+   */
   public static updateToken(token: string, expiresAt: number, xid: string | number): void {
-    if (!BaseModule.credStore[xid]) {
+    const key = String(xid);
+    const entry = BaseModule.credStore[key];
+    if (!entry) {
       throw new Error(`No credentials found for xid: ${xid}`);
     }
-    BaseModule.credStore[xid].accessToken = token;
-    BaseModule.credStore[xid].tokenExpiresAt = expiresAt;
+    entry.accessToken = token;
+    entry.tokenExpiresAt = expiresAt;
   }
 
   protected async getAccessToken(): Promise<string> {
-    const now = Date.now();
-    const cred = BaseModule.credStore[this.xid];
-    if (cred?.accessToken && now < cred.tokenExpiresAt) {
+    const cred = BaseModule.credStore[this.xidKey];
+    if (cred?.accessToken && Date.now() < cred.tokenExpiresAt) {
       return cred.accessToken;
     }
     await this.authenticate();
-    if (!BaseModule.credStore[this.xid]?.accessToken) {
+    const fresh = BaseModule.credStore[this.xidKey]?.accessToken;
+    if (!fresh) {
       throw new Error('Failed to obtain access token');
     }
-    return BaseModule.credStore[this.xid].accessToken!;
+    return fresh;
   }
 
   private async authenticate(): Promise<void> {
-    const cred = BaseModule.credStore[this.xid];
+    const cred = BaseModule.credStore[this.xidKey];
 
-    // Try refresh_token first if we have one
     if (cred?.refreshToken) {
       try {
         await this.tokenRequest({
@@ -120,7 +178,7 @@ export class BaseModule {
         });
         return;
       } catch {
-        // refresh failed -- fall through to password grant
+        // Refresh failed (revoked, rotated, expired) — fall through to password.
       }
     }
 
@@ -138,79 +196,165 @@ export class BaseModule {
   }
 
   private async tokenRequest(body: Record<string, string>): Promise<void> {
-    try {
-      const response = await this.axios.post('/oauth/token', body, {
-        baseURL: this.baseUrl,
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      const { access_token, expires_in, refresh_token } = response.data as any;
-      if (!access_token || !expires_in) {
-        throw new Error('Invalid authentication response');
-      }
-
-      const cred = BaseModule.credStore[this.xid];
-      cred.accessToken = access_token;
-      cred.tokenExpiresAt = Date.now() + (expires_in * 1000) - 60_000;
-      if (refresh_token) {
-        cred.refreshToken = refresh_token;
-      }
-
-      this.onTokenReceived?.(access_token, cred.tokenExpiresAt, this.xid);
-    } catch (error: any) {
-      if (error.response) {
-        throw new ParasutApiError(
-          error.response.status,
-          error.response.statusText,
-          error.response.data,
-        );
-      }
-      throw new Error(`Authentication error: ${error.message}`);
+    const tokenUrl = `${this.baseUrl}/oauth/token`;
+    const formBody = new URLSearchParams();
+    for (const [k, v] of Object.entries(body)) {
+      formBody.append(k, v);
     }
+
+    let response: Response;
+    try {
+      response = await fetch(tokenUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        },
+        body: formBody.toString(),
+      });
+    } catch (err) {
+      throw new Error(`Authentication error: ${errorMessage(err)}`);
+    }
+
+    if (!response.ok) {
+      throw new ParasutApiError(response.status, response.statusText, await readJsonOrText(response));
+    }
+
+    const json = (await response.json()) as OAuthTokenResponse;
+    if (!json.access_token || typeof json.expires_in !== 'number') {
+      throw new Error('Invalid authentication response');
+    }
+
+    const cred = BaseModule.credStore[this.xidKey];
+    cred.accessToken = json.access_token;
+    cred.tokenExpiresAt = Date.now() + (json.expires_in * 1000) - TOKEN_EXPIRY_SKEW_MS;
+    if (json.refresh_token) {
+      cred.refreshToken = json.refresh_token;
+    }
+
+    this.onTokenReceived?.(json.access_token, cred.tokenExpiresAt, this.xid);
   }
 
   /**
-   * Orchestrates HTTP requests with auth, rate limiting, and structured error handling.
+   * Issue an authenticated request through the shared transport. Resolves the
+   * parsed JSON body, an `ArrayBuffer` (when `responseType === 'arraybuffer'`),
+   * or `undefined` for empty responses (204, empty body).
+   *
+   * Non-2xx responses are converted into `ParasutApiError` carrying the parsed
+   * JSON:API error body when one is present.
    */
-  protected async authorizedRequest<T = any>(config: {
-    method: 'get' | 'post' | 'put' | 'patch' | 'delete';
-    url: string;
-    data?: any;
-    params?: Record<string, any>;
-    headers?: Record<string, string>;
-    responseType?: 'arraybuffer' | 'blob' | 'document' | 'json' | 'text' | 'stream';
-  }): Promise<T> {
+  protected async authorizedRequest<T = unknown>(config: AuthorizedRequestConfig): Promise<T> {
     const token = await this.getAccessToken();
 
-    const limiter = BaseModule.rateLimiters[this.xid];
+    const limiter = BaseModule.rateLimiters[this.xidKey];
     if (limiter) {
       await limiter.waitForSlot();
     }
 
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      ...(config.headers || {}),
+    const url = this.buildUrl(config.url, config.params);
+    const init: RequestInit = {
+      method: config.method.toUpperCase(),
+      headers: this.buildHeaders(token, config.headers, config.data !== undefined),
     };
+    if (config.data !== undefined) {
+      init.body = JSON.stringify(config.data);
+    }
 
+    let response: Response;
     try {
-      const response = await this.axios.request({
-        method: config.method,
-        url: config.url,
-        data: config.data,
-        params: config.params,
-        headers,
-        responseType: config.responseType,
-      });
-      return response.data;
-    } catch (error: any) {
-      if (error.response) {
-        throw new ParasutApiError(
-          error.response.status,
-          error.response.statusText,
-          error.response.data,
-        );
-      }
-      throw new Error(`Request error: ${error.message}`);
+      response = await fetch(url, init);
+    } catch (err) {
+      throw new Error(`Request error: ${errorMessage(err)}`);
+    }
+
+    if (!response.ok) {
+      throw new ParasutApiError(response.status, response.statusText, await readJsonOrText(response));
+    }
+
+    if (config.responseType === 'arraybuffer') {
+      return (await response.arrayBuffer()) as unknown as T;
+    }
+
+    if (response.status === 204) {
+      return undefined as unknown as T;
+    }
+
+    const text = await response.text();
+    if (!text) {
+      return undefined as unknown as T;
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      return text as unknown as T;
     }
   }
+
+  private buildUrl(path: string, params?: Record<string, unknown>): string {
+    const fullPath = path.startsWith('/') ? path : `/${path}`;
+    const qs = params ? serializeParams(params) : '';
+    return qs ? `${this.baseUrl}${fullPath}?${qs}` : `${this.baseUrl}${fullPath}`;
+  }
+
+  private buildHeaders(
+    token: string,
+    custom: Record<string, string> | undefined,
+    hasBody: boolean,
+  ): Record<string, string> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      Accept: JSON_API_MEDIA_TYPE,
+    };
+    if (hasBody) {
+      headers['Content-Type'] = JSON_API_MEDIA_TYPE;
+    }
+    if (custom) {
+      for (const [k, v] of Object.entries(custom)) {
+        headers[k] = v;
+      }
+    }
+    return headers;
+  }
+}
+
+/**
+ * Serialize a flat or one-level-nested params object using JSON:API bracketed
+ * keys. Arrays are joined with commas (the JSON:API default for `include`,
+ * `fields`, etc.). `null` and `undefined` values are skipped.
+ */
+function serializeParams(params: Record<string, unknown>): string {
+  const out: string[] = [];
+
+  const append = (key: string, value: unknown): void => {
+    if (value === undefined || value === null) return;
+    if (Array.isArray(value)) {
+      out.push(`${encodeURIComponent(key)}=${encodeURIComponent(value.join(','))}`);
+      return;
+    }
+    if (typeof value === 'object') {
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        append(`${key}[${k}]`, v);
+      }
+      return;
+    }
+    out.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+  };
+
+  for (const [k, v] of Object.entries(params)) append(k, v);
+  return out.join('&');
+}
+
+async function readJsonOrText(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return typeof err === 'string' ? err : String(err);
 }
