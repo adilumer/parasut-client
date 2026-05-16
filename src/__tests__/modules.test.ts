@@ -1,8 +1,9 @@
 /**
- * Module endpoint tests: verify every module method sends the correct HTTP method
- * to the correct URL path. Uses a spy on BaseModule.prototype.authorizedRequest
- * so we don't need to mock axios or auth -- we only care about what each module
- * passes to the shared request layer.
+ * Module endpoint tests: verify every module method sends the correct HTTP
+ * method to the correct URL path. We spy on `BaseModule.authorizedRequest`
+ * directly so these tests only care about what each module hands to the
+ * transport layer (URL, method, body shape) — auth, fetch, and error mapping
+ * are exercised in `base-module.test.ts`.
  */
 
 import { BaseModule } from '../modules/base-module';
@@ -33,17 +34,21 @@ import { ESmmModule } from '../modules/e-smm';
 import { EInvoiceInboxesModule } from '../modules/e-invoice-inboxes';
 import { CompaniesModule } from '../modules/companies';
 
-jest.mock('axios', () => ({
-  __esModule: true,
-  default: { create: jest.fn(() => ({ defaults: {}, interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } })) },
-}));
-
 const COMPANY = '12345';
 
 let authReqSpy: jest.SpyInstance;
 
-function makeModule<T extends BaseModule>(Ctor: new (opts: any) => T): T {
-  return new Ctor({ xid: `test-${Math.random()}`, companyId: COMPANY });
+function makeModule<T extends BaseModule>(
+  Ctor: new (opts: import('../modules/base-module').BaseModuleOptions) => T,
+): T {
+  return new Ctor({
+    xid: `test-${Math.random()}`,
+    companyId: COMPANY,
+    clientId: 'cid',
+    clientSecret: 'csec',
+    username: 'u@test.com',
+    password: 'pw',
+  });
 }
 
 beforeEach(() => {
@@ -827,24 +832,29 @@ describe('EArchiveModule', () => {
   });
 });
 
-// ─── E-SMM ───────────────────────────────────────────────────────────
+// ─── E-SMM (e-Makbuz) ────────────────────────────────────────────────
 describe('ESmmModule', () => {
   let mod: ESmmModule;
   beforeEach(() => { mod = makeModule(ESmmModule); });
 
-  it('create -> POST /e_smm', async () => {
+  // Path conformance: V4 swagger uses the plural `e_smms` segment and
+  // `{id}.pdf` (not `{id}/pdf`). See `docs/swagger.json` paths
+  // `/{company_id}/e_smms`, `/{company_id}/e_smms/{id}`,
+  // `/{company_id}/e_smms/{id}.pdf`.
+
+  it('create -> POST /e_smms', async () => {
     await mod.create({});
-    expectCall('post', `/v4/${COMPANY}/e_smm`);
+    expectCall('post', `/v4/${COMPANY}/e_smms`);
   });
 
-  it('show -> GET /e_smm/{id}', async () => {
+  it('show -> GET /e_smms/{id}', async () => {
     await mod.show('92');
-    expectCall('get', `/v4/${COMPANY}/e_smm/92`);
+    expectCall('get', `/v4/${COMPANY}/e_smms/92`);
   });
 
-  it('showPdf -> GET /e_smm/{id}/pdf', async () => {
+  it('showPdf -> GET /e_smms/{id}.pdf', async () => {
     await mod.showPdf('92');
-    expectCall('get', `/v4/${COMPANY}/e_smm/92/pdf`);
+    expectCall('get', `/v4/${COMPANY}/e_smms/92.pdf`);
   });
 });
 

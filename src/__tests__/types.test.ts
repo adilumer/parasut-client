@@ -19,7 +19,7 @@ describe('ParasutApiError', () => {
     expect(err.body.errors[0].detail).toBe('Resource not found');
   });
 
-  it('has a descriptive message', () => {
+  it('formats the message as "Request failed: {status} {statusText}"', () => {
     const err = new ParasutApiError(500, 'Internal Server Error', {});
     expect(err.message).toBe('Request failed: 500 Internal Server Error');
   });

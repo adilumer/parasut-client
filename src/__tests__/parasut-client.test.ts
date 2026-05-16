@@ -1,19 +1,9 @@
-import axios from 'axios';
-import { ParasutClient } from '../parasut-client';
+import { ParasutClient, ParasutClientOptions } from '../parasut-client';
+import { installFetchMock, jsonResponse, type FetchMock } from './helpers/fetch-mock';
 
-jest.mock('axios');
+let fetchMock: FetchMock;
 
-const mockedAxios = axios as jest.Mocked<typeof axios>;
-
-let mockAxiosInstance: {
-  post: jest.Mock;
-  get: jest.Mock;
-  request: jest.Mock;
-  defaults: Record<string, any>;
-  interceptors: { request: { use: jest.Mock }; response: { use: jest.Mock } };
-};
-
-function defaultOpts(overrides: Record<string, any> = {}) {
+function defaultOpts(overrides: Partial<ParasutClientOptions> = {}): ParasutClientOptions {
   return {
     clientId: 'cid',
     clientSecret: 'csec',
@@ -25,44 +15,33 @@ function defaultOpts(overrides: Record<string, any> = {}) {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
-  mockAxiosInstance = {
-    post: jest.fn(),
-    get: jest.fn(),
-    request: jest.fn(),
-    defaults: {},
-    interceptors: {
-      request: { use: jest.fn() },
-      response: { use: jest.fn() },
-    },
-  };
-  mockedAxios.create.mockReturnValue(mockAxiosInstance as any);
+  fetchMock = installFetchMock();
 });
 
 describe('ParasutClient', () => {
   describe('constructor', () => {
-    it('sets default baseUrl', () => {
+    it('uses api.parasut.com as the default baseUrl', () => {
       const client = new ParasutClient(defaultOpts());
       expect(client.options.baseUrl).toBe('https://api.parasut.com');
     });
 
-    it('sets default callbackUrl', () => {
+    it('uses the documented oob redirect as the default callbackUrl', () => {
       const client = new ParasutClient(defaultOpts());
       expect(client.options.callbackUrl).toBe('urn:ietf:wg:oauth:2.0:oob');
     });
 
-    it('generates an xid when none provided', () => {
+    it('generates a parasut-client-* xid when none is provided', () => {
       const client = new ParasutClient(defaultOpts());
       expect(client.options.xid).toBeDefined();
       expect(String(client.options.xid)).toMatch(/^parasut-client-\d+$/);
     });
 
-    it('respects provided xid', () => {
+    it('respects an explicitly provided xid', () => {
       const client = new ParasutClient(defaultOpts({ xid: 'my-xid' }));
       expect(client.options.xid).toBe('my-xid');
     });
 
-    it('respects provided baseUrl', () => {
+    it('respects an explicitly provided baseUrl', () => {
       const client = new ParasutClient(defaultOpts({ baseUrl: 'https://custom.api.com' }));
       expect(client.options.baseUrl).toBe('https://custom.api.com');
     });
@@ -71,12 +50,12 @@ describe('ParasutClient', () => {
   describe('uninitialized proxy', () => {
     it('throws on module method access before initialize()', () => {
       const client = new ParasutClient(defaultOpts());
-      expect(() => (client.contacts as any).list()).toThrow(
+      expect(() => (client.contacts as unknown as { list: () => unknown }).list()).toThrow(
         /Cannot access contacts\.list before calling client\.initialize/,
       );
     });
 
-    it('throws for different modules', () => {
+    it('throws for every documented module slot', () => {
       const client = new ParasutClient(defaultOpts());
 
       const modules = [
@@ -89,41 +68,39 @@ describe('ParasutClient', () => {
       ];
 
       for (const mod of modules) {
-        expect(() => (client as any)[mod].list()).toThrow(
+        expect(() => (client as unknown as Record<string, { list: () => unknown }>)[mod].list()).toThrow(
           new RegExp(`Cannot access ${mod}\\.list before calling client\\.initialize`),
         );
       }
     });
 
-    it('proxy does not interfere with await (then returns undefined)', async () => {
+    it('does not turn the proxy into a thenable (.then is undefined)', async () => {
       const client = new ParasutClient(defaultOpts());
-      // Accessing .then on the proxy should return undefined so it's not treated as a thenable
-      const thenValue = (client.contacts as any).then;
+      const thenValue = (client.contacts as unknown as { then?: unknown }).then;
       expect(thenValue).toBeUndefined();
     });
   });
 
   describe('initialize()', () => {
-    function mockInitSequence() {
-      // Auth token
-      mockAxiosInstance.post.mockResolvedValue({
-        data: { access_token: 'tok', expires_in: 7200, refresh_token: 'ref' },
-      });
+    function mockInitSequence(opts: { meId?: string; companyId?: string } = {}): void {
+      const meId = opts.meId ?? '1';
+      const companyId = opts.companyId ?? '999';
 
-      // /v4/me
-      mockAxiosInstance.get.mockResolvedValueOnce({
-        data: { data: { id: '1', type: 'me', attributes: { name: 'Test' } } },
-      });
-
-      // /v4/companies (list)
-      mockAxiosInstance.request.mockResolvedValue({
-        data: {
-          data: [{ id: '999', type: 'companies', attributes: { name: 'ACME' } }],
-        },
-      });
+      // 1) /oauth/token
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ access_token: 'tok', token_type: 'bearer', expires_in: 7200, refresh_token: 'ref' }),
+      );
+      // 2) GET /v4/me
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ data: { id: meId, type: 'me', attributes: { name: 'Test' } } }),
+      );
+      // 3) GET /v4/companies
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ data: [{ id: companyId, type: 'companies', attributes: { name: 'ACME' } }] }),
+      );
     }
 
-    it('fetches user info and company list', async () => {
+    it('fetches user info and the user company list', async () => {
       mockInitSequence();
       const client = new ParasutClient(defaultOpts({ xid: 'init-1' }));
       await client.initialize();
@@ -133,55 +110,57 @@ describe('ParasutClient', () => {
       expect(client.companyList[0].id).toBe('999');
     });
 
-    it('modules are usable after initialize()', async () => {
+    it('exposes real module instances after initialize()', async () => {
       mockInitSequence();
       const client = new ParasutClient(defaultOpts({ xid: 'init-2' }));
       await client.initialize();
 
-      // Should not throw -- modules are now real instances
       expect(() => client.contacts).not.toThrow();
       expect(typeof client.contacts.list).toBe('function');
       expect(typeof client.salesInvoice.create).toBe('function');
       expect(typeof client.products.get).toBe('function');
     });
 
-    it('auto-selects first company when companyId not provided', async () => {
-      mockAxiosInstance.post.mockResolvedValue({
-        data: { access_token: 'tok', expires_in: 7200 },
-      });
-      mockAxiosInstance.get.mockResolvedValueOnce({
-        data: { data: { id: '1' } },
-      });
-      mockAxiosInstance.request.mockResolvedValue({
-        data: { data: [{ id: '777', type: 'companies', attributes: { name: 'Auto' } }] },
-      });
-
+    it('auto-selects the first company when companyId is omitted', async () => {
+      mockInitSequence({ companyId: '777' });
       const client = new ParasutClient(defaultOpts({ xid: 'init-autocompany', companyId: undefined }));
       await client.initialize();
 
       expect(client.options.companyId).toBe('777');
     });
+
+    it('throws when the user has no accessible companies and no companyId was provided', async () => {
+      // 1) /oauth/token
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ access_token: 'tok', token_type: 'bearer', expires_in: 7200 }),
+      );
+      // 2) GET /v4/me
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: '1' } }));
+      // 3) GET /v4/companies — empty
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: [] }));
+
+      const client = new ParasutClient(defaultOpts({ xid: 'init-nocompanies', companyId: undefined }));
+      await expect(client.initialize()).rejects.toThrow(/no companies/i);
+    });
   });
 
   describe('updateToken', () => {
-    it('delegates to BaseModule.updateToken', async () => {
-      // Initialize first to register credStore entry
-      mockAxiosInstance.post.mockResolvedValue({
-        data: { access_token: 'tok', expires_in: 7200 },
-      });
-      mockAxiosInstance.get.mockResolvedValueOnce({ data: { data: {} } });
-      mockAxiosInstance.request.mockResolvedValue({ data: { data: [] } });
+    it('delegates to BaseModule.updateToken once a module has registered the xid', async () => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ access_token: 'tok', token_type: 'bearer', expires_in: 7200 }),
+      );
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: {} }));
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: [] }));
 
       const client = new ParasutClient(defaultOpts({ xid: 'upd-tok-1' }));
       await client.initialize();
 
-      // Should not throw
-      expect(() => client.updateToken('new_tok', Date.now() + 60000, 'upd-tok-1')).not.toThrow();
+      expect(() => client.updateToken('new_tok', Date.now() + 60_000, 'upd-tok-1')).not.toThrow();
     });
   });
 
-  describe('all expected modules exist', () => {
-    it('has all 29 module properties', () => {
+  describe('expected module slots', () => {
+    it('exposes all 27 documented module slots', () => {
       const client = new ParasutClient(defaultOpts());
       const expectedModules = [
         'apiHome', 'companies', 'contacts', 'salesInvoice', 'salesOffer',
@@ -191,6 +170,7 @@ describe('ParasutClient', () => {
         'transactions', 'shipmentDocuments', 'stockMovements', 'stockUpdates',
         'inventoryLevels', 'trackableJobs', 'webhooks', 'sharings',
       ];
+      expect(expectedModules).toHaveLength(27);
 
       for (const mod of expectedModules) {
         expect(client).toHaveProperty(mod);
